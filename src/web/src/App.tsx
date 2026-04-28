@@ -15,6 +15,7 @@ import {
   listUsers,
   login,
   logout,
+  mockDevApi,
   submitReview,
   uploadPaper,
 } from "./lib/api";
@@ -39,6 +40,8 @@ type AppProps = {
 type ReviewDecision = "agree" | "reject" | "neutral";
 
 type DimensionGridState = Record<string, string>;
+
+const MOCK_USERS = mockDevApi?.listMockUsers() ?? [];
 
 const REVIEW_DECISION_LABELS: Record<ReviewDecision, string> = {
   agree: "✓",
@@ -100,6 +103,82 @@ function LoginForm({ onLoggedIn }: { onLoggedIn: (user: User) => void }) {
         <button type="submit">进入系统</button>
         {error ? <p className="error">{error}</p> : null}
       </form>
+      {mockDevApi ? (
+        <div className="mock-login-help">
+          <p className="eyebrow">Mock Dev</p>
+          <p>当前为前端本地 mock 模式，可直接用下列演示账号登录，固定密码为 `secret123`。</p>
+          <div className="mock-chip-row">
+            {MOCK_USERS.map((user) => (
+              <button
+                key={user.id}
+                type="button"
+                className="mock-chip"
+                onClick={() => {
+                  setEmail(user.email);
+                  setPassword("secret123");
+                }}
+              >
+                {user.role}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function MockRoleSwitcher({
+  currentUser,
+  onUserChange,
+}: {
+  currentUser: User;
+  onUserChange: (user: User) => void;
+}) {
+  const [switching, setSwitching] = useState<string | null>(null);
+
+  if (!mockDevApi || !mockDevApi.isMockUser(currentUser)) {
+    return null;
+  }
+
+  return (
+    <section className="mock-toolbar panel">
+      <div>
+        <p className="eyebrow">Mock Dev</p>
+        <h3>本地角色切换</h3>
+        <p className="muted">无需后端，直接切换投稿人、编辑、专家、管理员视图。</p>
+      </div>
+      <div className="mock-toolbar-actions">
+        {MOCK_USERS.map((user) => (
+          <button
+            key={user.id}
+            type="button"
+            className={user.id === currentUser.id ? "mock-chip active" : "mock-chip"}
+            disabled={switching !== null}
+            onClick={async () => {
+              setSwitching(user.id);
+              try {
+                onUserChange(await mockDevApi.switchMockUser(user.role));
+              } finally {
+                setSwitching(null);
+              }
+            }}
+          >
+            {user.role}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="mock-reset-btn"
+          disabled={switching !== null}
+          onClick={() => {
+            mockDevApi.resetMockState();
+            void mockDevApi.switchMockUser(currentUser.role).then(onUserChange);
+          }}
+        >
+          重置 mock 数据
+        </button>
+      </div>
     </section>
   );
 }
@@ -907,6 +986,7 @@ export function App({ initialUser }: AppProps) {
           退出登录
         </button>
       </header>
+      <MockRoleSwitcher currentUser={user} onUserChange={setUser} />
       <RoleDashboard user={user} />
     </div>
   );
